@@ -1,2 +1,8 @@
 # reading-distributor
-Script to distribute reading sessions using different strategies, e.g., uniform distribution
+
+## TODO
+
+- [ ] add CLI
+- [ ] add exclude days option
+- [ ] add read n pages per day option
+- [ ] add multiple sheets option
