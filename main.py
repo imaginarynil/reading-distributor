@@ -2,7 +2,12 @@ import datetime
 from dataclasses import dataclass, field
 import pandas as pd
 import math
+import argparse
+import logging
+import os
+import sys
 
+logging.basicConfig(level=logging.INFO)
 
 class Chapter:
     def __init__(
@@ -104,15 +109,39 @@ def write_output(dailies, file_path):
             result["count"].append(task.count)
     pd.DataFrame(result).to_excel(file_path, index=False)
 
+def get_date_from_str(date_str):
+    tokens = date_str.split("/")
+    return datetime.date(int(tokens[2]), int(tokens[0]), int(tokens[1]))
 
 def main():
-    chapters = read_input("in.xlsx")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("input_file_path", type=str, help="input file path")
+    parser.add_argument("start_date", type=str, help="first reading date")
+    parser.add_argument("end_date", type=str, help="last reading date")
+    parser.add_argument("-o", "--output", help="custom output file path")
+    args = parser.parse_args()
+    if not os.path.isfile(args.input_file_path):
+        logging.error(f"{args.input_file_path} is not a file")
+        sys.exit(1)
+    start_date = None
+    end_date = None
+    try:
+        start_date = get_date_from_str(args.start_date)
+        end_date = get_date_from_str(args.end_date)
+    except:
+        logging.error("invalid date. date format should be month/day/year.") # can be invalid date, e.g. 30/2/2026
+        sys.exit(1)
+    if start_date > end_date:
+        logging.error("start date cannot be later than end date")
+        sys.exit(1)
+    output_file_path = args.output if args.output else "out.xlsx"
+    chapters = read_input(args.input_file_path)
     dailies = distribute(
         chapters=chapters,
-        start_date=datetime.date(2026, 12, 1),
-        end_date=datetime.date(2026, 12, 8)
+        start_date=start_date,
+        end_date=end_date
     )
-    write_output(dailies, "out.xlsx")
+    write_output(dailies, output_file_path)
 
 
 main()
