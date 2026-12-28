@@ -9,6 +9,7 @@ import sys
 
 logging.basicConfig(level=logging.INFO)
 
+
 class Chapter:
     def __init__(
             self,
@@ -36,7 +37,7 @@ class Daily:
     tasks: list[Task] = field(default_factory=list)
 
 
-def distribute(chapters, start_date, end_date, excluded_days=set(["sun"])):
+def distribute(chapters, start_date, end_date, excluded_days={"sun"}):
     # generate dates excluding "excluded_days"
     dates = []
     current_date = start_date
@@ -109,9 +110,11 @@ def write_output(dailies, file_path):
             result["count"].append(task.count)
     pd.DataFrame(result).to_excel(file_path, index=False)
 
+
 def get_date_from_str(date_str):
     tokens = date_str.split("/")
     return datetime.date(int(tokens[2]), int(tokens[0]), int(tokens[1]))
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -119,6 +122,7 @@ def main():
     parser.add_argument("start_date", type=str, help="first reading date")
     parser.add_argument("end_date", type=str, help="last reading date")
     parser.add_argument("-o", "--output", help="custom output file path")
+    parser.add_argument("-ex", "--exclude", nargs="+", help="exclude certain days")
     args = parser.parse_args()
     if not os.path.isfile(args.input_file_path):
         logging.error(f"{args.input_file_path} is not a file")
@@ -129,17 +133,21 @@ def main():
         start_date = get_date_from_str(args.start_date)
         end_date = get_date_from_str(args.end_date)
     except:
-        logging.error("invalid date. date format should be month/day/year.") # can be invalid date, e.g. 30/2/2026
+        logging.error("invalid date. date format should be month/day/year.")  # can be an invalid date, e.g. 30/2/2026
         sys.exit(1)
     if start_date > end_date:
         logging.error("start date cannot be later than end date")
         sys.exit(1)
     output_file_path = args.output if args.output else "out.xlsx"
     chapters = read_input(args.input_file_path)
+    excluded_days = {"sun"}
+    if args.exclude:
+        excluded_days = set(args.exclude)
     dailies = distribute(
         chapters=chapters,
         start_date=start_date,
-        end_date=end_date
+        end_date=end_date,
+        excluded_days=excluded_days
     )
     write_output(dailies, output_file_path)
 
