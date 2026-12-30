@@ -37,7 +37,34 @@ class Daily:
     tasks: list[Task] = field(default_factory=list)
 
 
-def distribute(chapters, start_date, end_date, excluded_days={"sun"}):
+def create_daily(chapters, block_size, date):
+    daily = Daily(date=date, tasks=[])
+    cur_block_size = block_size
+    while cur_block_size > 0 and len(chapters) > 0:
+        ch = chapters[0]
+        if ch.count > cur_block_size:
+            daily.tasks.append(Task(
+                chapter=ch.chapter,
+                start=ch.start,
+                end=ch.start + cur_block_size - 1,
+                count=cur_block_size
+            ))
+            ch.count -= cur_block_size
+            ch.start += cur_block_size
+            break
+        else:
+            daily.tasks.append(Task(
+                chapter=ch.chapter,
+                start=ch.start,
+                end=ch.end,
+                count=ch.count
+            ))
+            cur_block_size -= ch.count
+            chapters.pop(0)
+    return daily
+
+
+def distribute_top_down(chapters, start_date, end_date, excluded_days={"sun"}):
     # generate dates excluding "excluded_days"
     dates = []
     current_date = start_date
@@ -48,36 +75,25 @@ def distribute(chapters, start_date, end_date, excluded_days={"sun"}):
     # calculate total pages
     total_pages = 0
     for chapter in chapters:
-        total_pages += chapter.end - chapter.start + 1
+        total_pages += chapter.count
     block_size = math.ceil(total_pages / len(dates))
     # init dailies
     dailies = []
     for date in dates:
-        dailies.append(Daily(date=date, tasks=[]))
-    # assign a chapter to a date
+        dailies.append(create_daily(chapters, block_size, date))
+    return dailies
+
+
+def distribute_bottom_up(chapters, start_date, block_size, excluded_days={"sun"}):
+    dailies = []
+    while len(chapters) > 0:
+        dailies.append(create_daily(chapters, block_size, None))
+    current_date = start_date
     for daily in dailies:
-        cur_block_size = block_size
-        while cur_block_size > 0 and len(chapters) > 0:
-            ch = chapters[0]
-            if ch.count > cur_block_size:
-                daily.tasks.append(Task(
-                    chapter=ch.chapter,
-                    start=ch.start,
-                    end=ch.start + cur_block_size - 1,
-                    count=cur_block_size
-                ))
-                ch.count -= cur_block_size
-                ch.start += cur_block_size
-                break
-            else:
-                daily.tasks.append(Task(
-                    chapter=ch.chapter,
-                    start=ch.start,
-                    end=ch.end,
-                    count=ch.count
-                ))
-                cur_block_size -= ch.count
-                chapters.pop(0)
+        while current_date.strftime("%a").lower() in excluded_days:
+            current_date += datetime.timedelta(days=1)
+        daily.date = current_date
+        current_date += datetime.timedelta(days=1)
     return dailies
 
 
@@ -116,40 +132,74 @@ def get_date_from_str(date_str):
     return datetime.date(int(tokens[2]), int(tokens[0]), int(tokens[1]))
 
 
+INVALID_DATE_ERR_MSG = "invalid date. date format should be month/day/year."
+
+
 def main():
+    # read input
     parser = argparse.ArgumentParser()
-    parser.add_argument("input_file_path", type=str, help="input file path")
-    parser.add_argument("start_date", type=str, help="first reading date")
-    parser.add_argument("end_date", type=str, help="last reading date")
+    parser.add_argument("input_file_path", help="input file path")
+    parser.add_argument("start_date", help="first reading date")
+    parser.add_argument("-e", "--end_date", help="last reading date")
     parser.add_argument("-o", "--output", help="custom output file path")
     parser.add_argument("-ex", "--exclude", nargs="+", help="exclude certain days")
+    parser.add_argument("-np", "--npage", type=int, help="number of pages to read daily")
     args = parser.parse_args()
     if not os.path.isfile(args.input_file_path):
         logging.error(f"{args.input_file_path} is not a file")
         sys.exit(1)
-    start_date = None
-    end_date = None
     try:
         start_date = get_date_from_str(args.start_date)
-        end_date = get_date_from_str(args.end_date)
     except:
-        logging.error("invalid date. date format should be month/day/year.")  # can be an invalid date, e.g. 30/2/2026
+        logging.error(INVALID_DATE_ERR_MSG)  # can be an invalid date, e.g. 30/2/2026
         sys.exit(1)
-    if start_date > end_date:
-        logging.error("start date cannot be later than end date")
-        sys.exit(1)
+    end_date = None
+    if not args.npage:
+        try:
+            end_date = get_date_from_str(args.end_date)
+        except:
+            logging.error(INVALID_DATE_ERR_MSG)  # can be an invalid date, e.g. 30/2/2026
+            sys.exit(1)
+        if start_date > end_date:
+            logging.error("start date cannot be later than end date")
+            sys.exit(1)
     output_file_path = args.output if args.output else "out.xlsx"
-    chapters = read_input(args.input_file_path)
     excluded_days = {"sun"}
     if args.exclude:
         excluded_days = set(args.exclude)
-    dailies = distribute(
-        chapters=chapters,
-        start_date=start_date,
-        end_date=end_date,
-        excluded_days=excluded_days
-    )
-    write_output(dailies, output_file_path)
+    # if excluded_days include all days
+    days_set = frozenset(["sun", "mon", "tue", "wed", "thu", "fri", "sat"])
+    if len(days_set.intersection(excluded_days)) == len(days_set):
+        logging.error("cannot exclude all days. include at least 1 day.")
+        sys.exit(1)
+    try:
+        chapters = read_input(args.input_file_path)
+    except:
+        logging.error("invalid input")
+        sys.exit(1)
+    # process chapters
+    if args.npage:
+        dailies = distribute_bottom_up(
+            chapters=chapters,
+            start_date=start_date,
+            block_size=args.npage,
+            excluded_days=excluded_days
+        )
+    else:
+        dailies = distribute_top_down(
+            chapters=chapters,
+            start_date=start_date,
+            end_date=end_date,
+            excluded_days=excluded_days
+        )
+    # output result
+    try:
+        write_output(dailies, output_file_path)
+    except PermissionError as e:
+        logging.error(e)
+    logging.info(f"created {output_file_path}")
 
+
+# https://stackoverflow.com/questions/21981820/creating-multiple-excel-worksheets-using-data-from-a-pandas-dataframe
 
 main()
