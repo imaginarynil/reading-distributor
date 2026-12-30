@@ -97,34 +97,39 @@ def distribute_bottom_up(chapters, start_date, block_size, excluded_days={"sun"}
     return dailies
 
 
-def read_input(file_path, sheet_name=0):
-    df = pd.read_excel(file_path, sheet_name=sheet_name)
-    chapters = []
-    for row in zip(df["chapter"], df["start"], df["end"]):
-        chapters.append(Chapter(
-            chapter=row[0],
-            start=row[1],
-            end=row[2]
-        ))
-    return chapters
+def read_input(file_path):
+    df_dict = pd.read_excel(file_path, sheet_name=None)
+    chapters_dict = {}
+    for key, df in df_dict.items():
+        chapters = []
+        for row in zip(df["chapter"], df["start"], df["end"]):
+            chapters.append(Chapter(
+                chapter=row[0],
+                start=row[1],
+                end=row[2]
+            ))
+        chapters_dict[key] = chapters
+    return chapters_dict
 
 
-def write_output(dailies, file_path):
-    result = {
-        "date": [],
-        "chapter": [],
-        "start": [],
-        "end": [],
-        "count": []
-    }
-    for daily in dailies:
-        for task in daily.tasks:
-            result["date"].append(daily.date.strftime("%m/%d/%Y"))
-            result["chapter"].append(task.chapter)
-            result["start"].append(task.start)
-            result["end"].append(task.end)
-            result["count"].append(task.count)
-    pd.DataFrame(result).to_excel(file_path, index=False)
+def write_output(dailies_dict, file_path):
+    with pd.ExcelWriter(file_path, engine='openpyxl') as writer:
+        for key, dailies in dailies_dict.items():
+            result = {
+                "date": [],
+                "chapter": [],
+                "start": [],
+                "end": [],
+                "count": []
+            }
+            for daily in dailies:
+                for task in daily.tasks:
+                    result["date"].append(daily.date.strftime("%m/%d/%Y"))
+                    result["chapter"].append(task.chapter)
+                    result["start"].append(task.start)
+                    result["end"].append(task.end)
+                    result["count"].append(task.count)
+            pd.DataFrame(result).to_excel(writer, index=False, sheet_name=key)
 
 
 def get_date_from_str(date_str):
@@ -173,28 +178,31 @@ def main():
         logging.error("cannot exclude all days. include at least 1 day.")
         sys.exit(1)
     try:
-        chapters = read_input(args.input_file_path)
+        chapters_dict = read_input(args.input_file_path)
     except:
         logging.error("invalid input")
         sys.exit(1)
     # process chapters
+    dailies_dict = {}
     if args.npage:
-        dailies = distribute_bottom_up(
-            chapters=chapters,
-            start_date=start_date,
-            block_size=args.npage,
-            excluded_days=excluded_days
-        )
+        for key, chapters in chapters_dict.items():
+            dailies_dict[key] = distribute_bottom_up(
+                chapters=chapters,
+                start_date=start_date,
+                block_size=args.npage,
+                excluded_days=excluded_days
+            )
     else:
-        dailies = distribute_top_down(
-            chapters=chapters,
-            start_date=start_date,
-            end_date=end_date,
-            excluded_days=excluded_days
-        )
+        for key, chapters in chapters_dict.items():
+            dailies_dict[key] = distribute_top_down(
+                chapters=chapters,
+                start_date=start_date,
+                end_date=end_date,
+                excluded_days=excluded_days
+            )
     # output result
     try:
-        write_output(dailies, output_file_path)
+        write_output(dailies_dict, output_file_path)
     except PermissionError as e:
         logging.error(e)
     logging.info(f"created {output_file_path}")
