@@ -147,7 +147,8 @@ def main():
     parser.add_argument("start_date", help="first reading date. date format is month/day/year.")
     parser.add_argument("-e", "--end_date", help="last reading date. date format is month/day/year.")
     parser.add_argument("-o", "--output", help="custom output file path")
-    parser.add_argument("-ex", "--exclude", nargs="+", help="exclude certain days. day format is the first 3 letters, e.g., \"sun\" and \"sat\".")
+    parser.add_argument("-ex", "--exclude", nargs="+",
+                        help="exclude certain days. day format is the first 3 letters, e.g., \"sun\" and \"sat\".")
     parser.add_argument("-np", "--npage", type=int, help="number of pages to read daily")
     args = parser.parse_args()
     if not os.path.isfile(args.input_file_path):
@@ -205,9 +206,8 @@ def main():
         write_output(dailies_dict, output_file_path)
     except PermissionError as e:
         logging.error(e)
+        sys.exit(1)
     logging.info(f"created {output_file_path}")
 
-
-# https://stackoverflow.com/questions/21981820/creating-multiple-excel-worksheets-using-data-from-a-pandas-dataframe
 
 main()
